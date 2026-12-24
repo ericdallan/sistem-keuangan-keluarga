@@ -317,7 +317,7 @@ Test suite mencakup verifikasi approval idempotency (`lockForUpdate`), optimasi 
 | Role  | Position | Email            | Password    |
 | ----- | -------- | ---------------- | ----------- |
 | Admin | Husband  | admin@gmail.com  | password123 |
-| User  | Wife     | wif@gmail.com    | password123 |
+| User  | Wife     | wife@gmail.com   | password123 |
 | User  | Child    | child1@gmail.com | password123 |
 | User  | Child    | child2@gmail.com | password123 |
 
