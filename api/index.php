@@ -14,10 +14,15 @@ foreach ($tmpDirs as $dir) {
     }
 }
 
-// Create ephemeral SQLite file on cold start when configured for Demo Mode
+// Copy pre-migrated & pre-seeded SQLite demo database to /tmp on cold start
 if (getenv('DB_CONNECTION') === 'sqlite' && getenv('DB_DATABASE') === '/tmp/database.sqlite') {
-    if (! file_exists('/tmp/database.sqlite')) {
-        @touch('/tmp/database.sqlite');
+    if (! file_exists('/tmp/database.sqlite') || filesize('/tmp/database.sqlite') === 0) {
+        $seedDb = __DIR__ . '/../database/demo.sqlite';
+        if (file_exists($seedDb)) {
+            @copy($seedDb, '/tmp/database.sqlite');
+        } else {
+            @touch('/tmp/database.sqlite');
+        }
     }
 }
 
