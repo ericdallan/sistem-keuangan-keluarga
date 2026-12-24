@@ -2,10 +2,16 @@
 
 namespace App\Services;
 
+use App\Enums\TransactionStatus;
+use App\Enums\UserRole;
 use App\Models\Expense;
 use App\Models\FundRequest;
 use App\Models\Income;
+use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Service untuk menangani logika bisnis di Dashboard.
@@ -14,79 +20,94 @@ use Illuminate\Support\Facades\Auth;
  */
 class DashboardService
 {
+    private const CHART_CACHE_TTL_SECONDS = 300;
+
+    /**
+     * Menghapus cache grafik dashboard untuk admin dan/atau user tertentu.
+     */
+    public static function clearCache(?int $userId = null): void
+    {
+        Cache::forget(self::chartCacheKey(true, 0));
+
+        if ($userId !== null) {
+            Cache::forget(self::chartCacheKey(false, $userId));
+        }
+    }
+
+    private static function chartCacheKey(bool $isAdmin, int $userId): string
+    {
+        return $isAdmin
+            ? 'dashboard:monthly_chart:admin'
+            : "dashboard:monthly_chart:user:{$userId}";
+    }
+
     /**
      * Mengambil ringkasan data keuangan (saldo, pemasukan, pengeluaran).
      * Data dibedakan berdasarkan role: Admin melihat global, User melihat personal.
      */
-    public function getSummary(): array
+    public function getSummary(?User $user = null): array
     {
+        $user    = $user ?? Auth::user();
         $now     = now();
-        $month   = $now->month;
-        $year    = $now->year;
-        $isAdmin = Auth::user()->role === 'admin';
-        $userId  = Auth::id();
+        $start   = $now->copy()->startOfMonth()->toDateString();
+        $end     = $now->copy()->endOfMonth()->toDateString();
+        $isAdmin = $user->role === UserRole::Admin->value;
+        $userId  = $user->id;
+
+        $approved = TransactionStatus::Approved->value;
+        $pending  = TransactionStatus::Pending->value;
 
         if ($isAdmin) {
-            // ── Admin: Mengambil seluruh data global sistem ──────────
             $totalIncomeAll   = (float) Income::sum('amount');
-            $totalIncomeMonth = (float) Income::whereMonth('date', $month)
-                ->whereYear('date', $year)
+            $totalIncomeMonth = (float) Income::whereBetween('date', [$start, $end])->sum('amount');
+
+            $totalExpenseAll   = (float) Expense::where('status', $approved)->sum('amount');
+            $balance           = $totalIncomeAll - $totalExpenseAll;
+            $totalExpenseMonth = (float) Expense::where('status', $approved)
+                ->whereBetween('date', [$start, $end])
                 ->sum('amount');
 
-            $totalExpenseAll = (float) Expense::where('status', 'approved')->sum('amount');
-            $balance         = $totalIncomeAll - $totalExpenseAll;
-
-            $totalExpenseMonth = (float) Expense::where('status', 'approved')
-                ->whereMonth('date', $month)
-                ->whereYear('date', $year)
-                ->sum('amount');
-
-            $pendingExpenses     = Expense::where('status', 'pending')->count();
-            $pendingFundRequests = FundRequest::where('status', 'pending')->count();
-            $myPendingExpenses   = 0;
+            $pendingExpenses       = Expense::where('status', $pending)->count();
+            $pendingFundRequests   = FundRequest::where('status', $pending)->count();
+            $myPendingExpenses     = 0;
             $myPendingFundRequests = 0;
         } else {
-            // ── User: Mengambil data khusus milik user yang sedang login ──
             $totalIncomeAll   = (float) Income::where('user_id', $userId)->sum('amount');
             $totalIncomeMonth = (float) Income::where('user_id', $userId)
-                ->whereMonth('date', $month)
-                ->whereYear('date', $year)
+                ->whereBetween('date', [$start, $end])
                 ->sum('amount');
 
-            $totalExpenseAll = (float) Expense::where('user_id', $userId)
-                ->where('status', 'approved')
+            $totalExpenseAll   = (float) Expense::where('user_id', $userId)
+                ->where('status', $approved)
                 ->sum('amount');
-
-            $balance = $totalIncomeAll - $totalExpenseAll;
-
+            $balance           = $totalIncomeAll - $totalExpenseAll;
             $totalExpenseMonth = (float) Expense::where('user_id', $userId)
-                ->where('status', 'approved')
-                ->whereMonth('date', $month)
-                ->whereYear('date', $year)
+                ->where('status', $approved)
+                ->whereBetween('date', [$start, $end])
                 ->sum('amount');
 
             $pendingExpenses     = 0;
             $pendingFundRequests = 0;
             $myPendingExpenses   = Expense::where('user_id', $userId)
-                ->where('status', 'pending')
+                ->where('status', $pending)
                 ->count();
             $myPendingFundRequests = FundRequest::where('user_id', $userId)
-                ->where('status', 'pending')
+                ->where('status', $pending)
                 ->count();
         }
 
         return [
-            'total_income_all'          => $totalIncomeAll,
-            'total_income_month'        => $totalIncomeMonth,
-            'total_expense_all'         => $totalExpenseAll,
-            'total_expense_month'       => $totalExpenseMonth,
-            'balance'                   => $balance,
-            'pending_expenses'          => $pendingExpenses,
-            'pending_fund_requests'     => $pendingFundRequests,
-            'my_pending_fund_requests'  => $myPendingFundRequests,
-            'recent_activities'         => $this->getRecentActivities($isAdmin, $userId),
-            'my_pending_expenses'       => $myPendingExpenses,
-            'current_month_label'       => $now->translatedFormat('F Y'),
+            'total_income_all'         => $totalIncomeAll,
+            'total_income_month'       => $totalIncomeMonth,
+            'total_expense_all'        => $totalExpenseAll,
+            'total_expense_month'      => $totalExpenseMonth,
+            'balance'                  => $balance,
+            'pending_expenses'         => $pendingExpenses,
+            'pending_fund_requests'    => $pendingFundRequests,
+            'my_pending_fund_requests' => $myPendingFundRequests,
+            'recent_activities'        => $this->getRecentActivities($isAdmin, $userId),
+            'my_pending_expenses'      => $myPendingExpenses,
+            'current_month_label'      => $now->translatedFormat('F Y'),
         ];
     }
 
@@ -94,69 +115,69 @@ class DashboardService
      * Mengambil daftar aktivitas terbaru untuk ditampilkan di dashboard.
      * Menggabungkan data dari Expense, FundRequest, dan Income (khusus admin).
      */
-    private function getRecentActivities(bool $isAdmin, int $userId): \Illuminate\Support\Collection
+    private function getRecentActivities(bool $isAdmin, int $userId): Collection
     {
-        $items = collect();
+        $items       = collect();
+        $expenseCfg  = Expense::typeConfig();
+        $fundCfg     = FundRequest::typeConfig();
+        $incomeCfg   = Income::typeConfig();
 
-        // Mengambil data pengeluaran terbaru
         $expenses = Expense::with('user')
-            ->when(! $isAdmin, fn($q) => $q->where('user_id', $userId))
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $userId))
             ->latest()->take(10)->get()
-            ->map(fn($e) => (object) [
+            ->map(fn ($e) => (object) [
                 'type'         => 'expense',
                 'date'         => $e->date,
                 'user_name'    => $e->user->name ?? '-',
                 'label'        => $e->description,
                 'amount'       => $e->amount,
                 'amount_sign'  => '-',
-                'amount_color' => '#dc3545',
-                'status_badge' => $e->status_badge,
-                'icon_bg'      => '#f8d7da',
-                'icon_color'   => '#dc3545',
-                'icon'         => 'bi-arrow-up-circle',
-                'type_label'   => 'Pengeluaran',
+                'amount_color' => $expenseCfg['amount_color'],
+                'status_badge' => TransactionStatus::badgeFor($e->status),
+                'icon_bg'      => $expenseCfg['bg'],
+                'icon_color'   => $expenseCfg['color'],
+                'icon'         => $expenseCfg['icon'],
+                'type_label'   => $expenseCfg['label'],
                 'sorted_at'    => $e->created_at,
             ]);
 
-        // Mengambil data pengajuan dana terbaru
         $funds = FundRequest::with('user')
-            ->when(! $isAdmin, fn($q) => $q->where('user_id', $userId))
+            ->when(! $isAdmin, fn ($q) => $q->where('user_id', $userId))
             ->latest()->take(10)->get()
-            ->map(fn($f) => (object) [
+            ->map(fn ($f) => (object) [
                 'type'         => 'fund_request',
                 'date'         => $f->created_at->toDateString(),
                 'user_name'    => $f->user->name ?? '-',
                 'label'        => $f->reason,
                 'amount'       => $f->amount,
                 'amount_sign'  => '+',
-                'amount_color' => '#0dcaf0',
-                'status_badge' => $this->fundBadge($f->status),
-                'icon_bg'      => '#cff4fc',
-                'icon_color'   => '#055160',
-                'icon'         => 'bi-cash-coin',
-                'type_label'   => 'Pengajuan Dana',
+                'amount_color' => $fundCfg['amount_color'],
+                'status_badge' => TransactionStatus::badgeFor($f->status),
+                'icon_bg'      => $fundCfg['bg'],
+                'icon_color'   => $fundCfg['color'],
+                'icon'         => $fundCfg['icon'],
+                'type_label'   => $fundCfg['label'],
                 'sorted_at'    => $f->created_at,
             ]);
 
         $items = $items->merge($expenses)->merge($funds);
 
-        // Jika admin, tambahkan data pemasukan global ke aktivitas
         if ($isAdmin) {
             $incomes = Income::with('user')
                 ->latest()->take(10)->get()
-                ->map(fn($i) => (object) [
+                ->map(fn ($i) => (object) [
                     'type'         => 'income',
                     'date'         => $i->date,
                     'user_name'    => $i->user->name ?? 'Admin',
                     'label'        => $i->description,
                     'amount'       => $i->amount,
                     'amount_sign'  => '+',
-                    'amount_color' => '#198754',
-                    'status_badge' => ['bg' => '#d1e7dd', 'color' => '#198754', 'icon' => 'bi-check-circle-fill', 'label' => 'Tercatat'],
-                    'icon_bg'      => '#d1e7dd',
-                    'icon_color'   => '#198754',
-                    'icon'         => 'bi-arrow-down-circle',
-                    'type_label'   => 'Pemasukan',
+                    'amount_color' => $incomeCfg['amount_color'],
+                    'status_badge' => Income::statusBadge('recorded'),
+                    'icon_bg'      => $incomeCfg['bg'],
+                    'icon_color'   => $incomeCfg['color'],
+                    'icon'         => $incomeCfg['icon'],
+                    'type_label'   => $incomeCfg['label'],
                     'sorted_at'    => $i->created_at,
                 ]);
 
@@ -167,45 +188,64 @@ class DashboardService
     }
 
     /**
-     * Helper untuk menentukan label dan warna badge pada pengajuan dana.
+     * Menyiapkan data untuk grafik keuangan dalam 12 bulan terakhir.
+     * Menggunakan 2 query agregasi GROUP BY + Cache (menggantikan 24 query dalam loop).
      */
-    private function fundBadge(string $status): array
+    public function getMonthlyChart(?User $user = null): array
     {
-        return match ($status) {
-            'approved' => ['bg' => '#d1e7dd', 'color' => '#198754', 'icon' => 'bi-check-circle-fill', 'label' => 'Disetujui'],
-            'rejected' => ['bg' => '#f8d7da', 'color' => '#dc3545', 'icon' => 'bi-x-circle-fill',     'label' => 'Ditolak'],
-            default    => ['bg' => '#fff3cd', 'color' => '#856404', 'icon' => 'bi-clock-fill',        'label' => 'Pending'],
-        };
+        $user    = $user ?? Auth::user();
+        $isAdmin = $user->role === UserRole::Admin->value;
+        $userId  = $user->id;
+
+        return Cache::remember(
+            self::chartCacheKey($isAdmin, $userId),
+            self::CHART_CACHE_TTL_SECONDS,
+            function () use ($isAdmin, $userId) {
+                $startDate = now()->subMonths(11)->startOfMonth()->toDateString();
+                $endDate   = now()->endOfMonth()->toDateString();
+                $ymExpr    = $this->yearMonthExpression('date');
+
+                $incomeByMonth = Income::query()
+                    ->when(! $isAdmin, fn ($q) => $q->where('user_id', $userId))
+                    ->whereBetween('date', [$startDate, $endDate])
+                    ->selectRaw("{$ymExpr} as ym, SUM(amount) as total")
+                    ->groupBy('ym')
+                    ->pluck('total', 'ym');
+
+                $expenseByMonth = Expense::query()
+                    ->where('status', TransactionStatus::Approved->value)
+                    ->when(! $isAdmin, fn ($q) => $q->where('user_id', $userId))
+                    ->whereBetween('date', [$startDate, $endDate])
+                    ->selectRaw("{$ymExpr} as ym, SUM(amount) as total")
+                    ->groupBy('ym')
+                    ->pluck('total', 'ym');
+
+                $months   = [];
+                $incomes  = [];
+                $expenses = [];
+
+                for ($i = 11; $i >= 0; $i--) {
+                    $date       = now()->subMonths($i);
+                    $ymKey      = $date->format('Y-m');
+                    $months[]   = $date->translatedFormat('M Y');
+                    $incomes[]  = (float) ($incomeByMonth[$ymKey] ?? 0);
+                    $expenses[] = (float) ($expenseByMonth[$ymKey] ?? 0);
+                }
+
+                return compact('months', 'incomes', 'expenses');
+            }
+        );
     }
 
     /**
-     * Menyiapkan data untuk grafik keuangan dalam 12 bulan terakhir.
+     * Mengembalikan ekspresi SQL YYYY-MM yang kompatibel dengan MySQL, PostgreSQL, dan SQLite.
      */
-    public function getMonthlyChart(): array
+    private function yearMonthExpression(string $column): string
     {
-        $isAdmin = Auth::user()->role === 'admin';
-        $userId  = Auth::id();
-        $months  = [];
-        $incomes = [];
-        $expenses = [];
-
-        for ($i = 11; $i >= 0; $i--) {
-            $date = now()->subMonths($i);
-            $m    = $date->month;
-            $y    = $date->year;
-
-            $months[] = $date->translatedFormat('M Y');
-
-            // Hitung pemasukan per bulan
-            $incomes[] = (float) Income::when(! $isAdmin, fn($q) => $q->where('user_id', $userId))
-                ->whereMonth('date', $m)->whereYear('date', $y)->sum('amount');
-
-            // Hitung pengeluaran per bulan (hanya yang sudah disetujui)
-            $expenses[] = (float) Expense::where('status', 'approved')
-                ->when(! $isAdmin, fn($q) => $q->where('user_id', $userId))
-                ->whereMonth('date', $m)->whereYear('date', $y)->sum('amount');
-        }
-
-        return compact('months', 'incomes', 'expenses');
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => "strftime('%Y-%m', {$column})",
+            'pgsql'  => "TO_CHAR({$column}, 'YYYY-MM')",
+            default  => "DATE_FORMAT({$column}, '%Y-%m')",
+        };
     }
 }

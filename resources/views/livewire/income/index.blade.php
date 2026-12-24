@@ -74,9 +74,14 @@
     </div>
 
     {{-- ── Table ── --}}
-    <div class="sk-card p-0 overflow-hidden">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size:.875rem">
+    <div class="sk-card p-3 overflow-hidden">
+        <div class="table-responsive" wire:key="dt-incomes-{{ md5(json_encode([$search, $category, $month, $year, $incomes->currentPage(), $incomes->total()])) }}">
+            <table class="table table-hover align-middle mb-0 js-datatable"
+                data-dt-paging="false"
+                data-dt-searching="false"
+                data-dt-no-sort-last="true"
+                data-dt-empty="{{ $incomes->isEmpty() ? 'true' : 'false' }}"
+                style="font-size:.875rem">
                 <thead style="background:#f8f9fa;border-bottom:2px solid rgba(0,0,0,.06)">
                     <tr>
                         <th class="px-4 py-3 fw-700 text-muted" style="width:50px">#</th>
@@ -118,11 +123,11 @@
                                 </span>
                             </td>
 
-                            <td class="fw-700" style="color:#198754">
+                            <td class="fw-700" data-order="{{ $income->amount }}" style="color:#198754">
                                 Rp {{ number_format($income->amount, 0, ',', '.') }}
                             </td>
 
-                            <td class="text-muted">
+                            <td class="text-muted" data-order="{{ \Carbon\Carbon::parse($income->date)->format('Y-m-d') }}">
                                 {{ \Carbon\Carbon::parse($income->date)->format('d M Y') }}
                             </td>
 

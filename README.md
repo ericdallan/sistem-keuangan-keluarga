@@ -15,6 +15,8 @@
   <img src="https://img.shields.io/badge/PHP-8.3-777BB4?style=for-the-badge&logo=php&logoColor=white">
   <img src="https://img.shields.io/badge/Livewire-3-4F46E5?style=for-the-badge&logo=livewire&logoColor=white">
   <img src="https://img.shields.io/badge/Bootstrap-5-7952B3?style=for-the-badge&logo=bootstrap&logoColor=white">
+  <img src="https://img.shields.io/badge/DataTables-2-198754?style=for-the-badge&logo=datatables&logoColor=white">
+  <img src="https://img.shields.io/badge/Tests-18%20Passed-0A5C36?style=for-the-badge&logo=phpunit&logoColor=white">
 </p>
 
 ---
@@ -34,13 +36,18 @@ Aplikasi ini menerapkan:
 
 ## Features
 
-- Role-Based Access Control menggunakan Laravel Policy
-- Approval workflow (approve / reject)
-- Otomatisasi pemasukan dari pengajuan dana yang disetujui
-- Upload bukti transaksi (gambar dan PDF)
-- Export laporan ke PDF dan Excel
-- Validasi form dan proteksi data
-- Antarmuka responsif berbasis Bootstrap
+- **Role-Based Access Control (RBAC)** menggunakan Laravel Policy & `RoleMiddleware` (`Admin / Suami`, `User / Istri`, `User / Anak`)
+- **Approval Workflow Aman (Anti Race Condition)** dengan `DB::transaction()` + `lockForUpdate()` untuk mencegah double-approval
+- **Otomatisasi Pemasukan** saat pengajuan dana disetujui Admin
+- **Private Receipt Storage** untuk bukti transaksi (JPG, PNG, PDF) yang dilindungi `ExpensePolicy` via `ExpenseEvidenceController`
+- **Laporan Keuangan Berbasis Tab Panel** (`Ringkasan`, `Laporan Pemasukan`, `Laporan Pengeluaran`, `Laporan Pengajuan Dana`)
+- **Export Laporan Modern**:
+  - **Excel Pivot Multi-Sheet**: Sheet `Ringkasan Pivot` (Bulan × Jenis Transaksi, Anggota Keluarga, & Kategori dengan formula Excel `=SUM(...)`, Arus Kas Bersih, dan Rasio `%`) + sheet detail per kategori dengan AutoFilter
+  - **PDF + Live Modal Preview** (DomPDF)
+- **DataTables 2 (Bootstrap 5)** di seluruh halaman bertabel (sorting angka/tanggal akurat, pencarian cepat, dan integrasi Livewire 3)
+- **Menu User Guide Interaktif + Download PDF** khusus per role (`Admin / Suami`, `User / Istri`, `User / Anak`) dan versi lengkap semua role
+- **Dynamic Browser Tab Title & Custom Favicon** (`.ico` multi-resolusi + `.svg`) yang berubah otomatis sesuai halaman dan tab aktif
+- **Optimasi Performa Database**: Query agregasi `GROUP BY` + `Cache::remember()` pada grafik 12 bulan, `withCount`/`withSum` pada Top Users, dan composite database indexes
 
 ---
 
@@ -68,15 +75,16 @@ Aplikasi ini menerapkan:
 
 ## Tech Stack
 
-| Category       | Technology            |
-| -------------- | --------------------- |
-| Framework      | Laravel 13            |
-| Language       | PHP 8.3               |
-| Database       | MySQL                 |
-| Frontend       | Blade + Bootstrap 5   |
-| Interactivity  | Livewire 3            |
-| Authentication | Laravel Breeze        |
-| Export         | DomPDF, Laravel Excel |
+| Category       | Technology                                  |
+| -------------- | ------------------------------------------- |
+| Framework      | Laravel 13                                  |
+| Language       | PHP 8.3 (Backed Enums, Strict Services)     |
+| Database       | MySQL (Composite Indexes) / SQLite (Test)   |
+| Frontend       | Blade + Bootstrap 5 + Bootstrap Icons       |
+| Interactivity  | Livewire 3 + DataTables 2 + Chart.js        |
+| Authentication | Laravel Breeze                              |
+| Export         | DomPDF (`barryvdh/laravel-dompdf`), Excel (`maatwebsite/excel`) |
+| Testing        | PHPUnit 12                                  |
 
 ---
 
@@ -187,9 +195,11 @@ Contoh:
 
 ### 💡 Design Notes
 
-- Menggunakan UUID untuk meningkatkan keamanan (URL tidak mudah ditebak)
-- Menggunakan polymorphic relationship untuk fleksibilitas sistem notifikasi
-- Struktur relasi dibuat sederhana agar mudah dikembangkan (scalable)
+- Menggunakan UUID (`uuid_users`, `uuid_incomes`, `uuid_expenses`, `uuid_fund_requests`) sebagai route key untuk keamanan URL
+- Menggunakan PHP 8.3 Backed Enums (`TransactionStatus`, `UserRole`, `IncomeCategory`) agar status dan badge terpusat
+- Menggunakan polymorphic relationship pada `notifications` untuk fleksibilitas notifikasi
+- Menggunakan composite indexes (`(status, date)`, `(user_id, status, date)`, dll.) dan query `whereBetween` yang sargable
+- Menyimpan bukti struk pengeluaran di **private storage** (`local` disk) dan menyajikannya melalui controller berotorisasi Policy
 
 ---
 
@@ -250,13 +260,6 @@ composer install
 npm install && npm run build
 ```
 
-### Install Additional Packages
-
-```bash
-composer require barryvdh/laravel-dompdf
-composer require maatwebsite/excel
-```
-
 ### Setup Environment
 
 ```bash
@@ -298,6 +301,15 @@ php artisan storage:link
 php artisan serve
 ```
 
+### Run Automated Tests
+
+```bash
+php artisan config:clear
+php artisan test
+```
+
+Test suite mencakup verifikasi approval idempotency (`lockForUpdate`), optimasi query & cache dashboard, agregasi laporan, otorisasi private receipt storage, multi-sheet Excel Pivot, PDF export, User Guide, dan dynamic browser tab title.
+
 ---
 
 ## Demo Accounts
@@ -331,9 +343,20 @@ php artisan serve
 
 ```bash
 app/
+├── Enums/
+│   ├── IncomeCategory.php
+│   ├── TransactionStatus.php
+│   └── UserRole.php
 ├── Exports/
+│   ├── Sheets/
+│   │   ├── PivotSummarySheet.php
+│   │   └── TransactionDetailSheet.php
+│   └── ReportExport.php
 ├── Http/
 │   ├── Controllers/
+│   │   ├── ExpenseEvidenceController.php
+│   │   ├── ReportExportController.php
+│   │   └── UserGuidePdfController.php
 │   └── Middleware/
 ├── Livewire/
 │   ├── Auth/
@@ -344,30 +367,37 @@ app/
 │   ├── Layout/
 │   ├── Profile/
 │   ├── Reports/
-│   ├── Statistics/
+│   ├── UserGuide/
 │   └── Users/
 ├── Models/
 ├── Policies/
 ├── Providers/
 └── Services/
+    ├── ActivityService.php
     ├── DashboardService.php
     ├── ExpenseService.php
     ├── FundRequestService.php
     ├── IncomeService.php
     ├── NotificationService.php
     ├── ProfileService.php
-    ├── ReportService.php
     ├── ReportExportService.php
+    ├── ReportService.php
+    ├── UserGuideService.php
     └── UserService.php
 
 public/
 ├── build/
 ├── css/
+├── favicon.ico
+├── favicon.svg
 └── index.php
 
 resources/
 ├── views/
 │   ├── exports/
+│   │   ├── report-pdf-preview.blade.php
+│   │   ├── report-pdf.blade.php
+│   │   └── user-guide-pdf.blade.php
 │   ├── livewire/
 │   │   ├── auth/
 │   │   ├── dashboard/
@@ -377,7 +407,7 @@ resources/
 │   │   ├── layout/
 │   │   ├── profile/
 │   │   ├── reports/
-│   │   ├── statistics/
+│   │   ├── user-guide/
 │   │   ├── users/
 │   │   └── welcome/
 │   └── welcome.blade.php
@@ -387,16 +417,22 @@ routes/
 └── web.php
 
 storage/
-└── app/public/evidence/
+└── app/private/evidence/   # Private receipt storage (authorized via ExpensePolicy)
+
+tests/
+└── Feature/
+    ├── LaravelDbFixesTest.php
+    └── ReportsAndUserGuideTest.php
 ```
 
 ---
 
 ## Notes
 
-- Jalankan `php artisan storage:link` untuk akses file upload
-- Export laporan tersedia dalam format PDF dan Excel
-- Livewire digunakan untuk interaksi tanpa reload halaman
+- Bukti transaksi baru disimpan secara aman di **private storage** (`local` disk) dan hanya dapat diakses oleh pemilik atau Admin melalui `ExpenseEvidenceController` (dengan fallback untuk file lama di `public` disk)
+- Export laporan tersedia dalam format **PDF (dengan Preview Modal)** dan **Excel Pivot Multi-Sheet**
+- Menu **User Guide** tersedia untuk seluruh role beserta tombol download PDF per role atau lengkap
+- Livewire 3 (`wire:navigate`) digunakan untuk navigasi cepat tanpa reload penuh dengan judul tab browser dinamis
 
 ---
 

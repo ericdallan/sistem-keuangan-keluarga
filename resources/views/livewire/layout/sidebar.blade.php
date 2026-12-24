@@ -66,6 +66,15 @@
                 ],
             ];
 
+            $bantuan = [
+                [
+                    'route' => 'user-guide.index',
+                    'icon'  => 'bi-book',
+                    'label' => 'User Guide',
+                    'match' => 'user-guide.*',
+                ],
+            ];
+
             $pengaturan =
                 auth()->user()->role === 'admin'
                     ? [
@@ -113,6 +122,20 @@
         </div>
 
         @foreach ($laporan as $link)
+            <a href="{{ route($link['route']) }}" wire:navigate
+                class="sk-nav-link {{ request()->routeIs($link['match']) ? 'active' : '' }}"
+                @mouseenter="skShowTooltip($event, '{{ $link['label'] }}')" @mouseleave="skHideTooltip()">
+                <i class="bi {{ $link['icon'] }}"></i>
+                <span class="sk-link-text">{{ $link['label'] }}</span>
+            </a>
+        @endforeach
+
+        {{-- ── Panduan / Bantuan ── --}}
+        <div class="sk-nav-separator">
+            <div class="sk-nav-label">Bantuan</div>
+        </div>
+
+        @foreach ($bantuan as $link)
             <a href="{{ route($link['route']) }}" wire:navigate
                 class="sk-nav-link {{ request()->routeIs($link['match']) ? 'active' : '' }}"
                 @mouseenter="skShowTooltip($event, '{{ $link['label'] }}')" @mouseleave="skHideTooltip()">

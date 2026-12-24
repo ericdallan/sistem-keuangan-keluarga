@@ -3,7 +3,9 @@
 use Illuminate\Support\Facades\Route;
 
 // ── Controllers ───────────────────────────────────────────────
+use App\Http\Controllers\ExpenseEvidenceController;
 use App\Http\Controllers\ReportExportController;
+use App\Http\Controllers\UserGuidePdfController;
 
 // ── App Components ───────────────────────────────────────────────
 use App\Livewire\Dashboard\Dashboard;
@@ -12,6 +14,7 @@ use App\Livewire\Expenses;
 use App\Livewire\FundRequests;
 use App\Livewire\Users;
 use App\Livewire\Reports;
+use App\Livewire\UserGuide;
 use App\Livewire\Profile\EditProfile;
 
 // ── Landing Page ─────────────────────────────────────────────────
@@ -56,6 +59,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Pengeluaran (Expenses) — index diakses semua role
     // Komponen menangani: admin → read + approval, user → CRUD milik sendiri
     Route::get('/expenses', Expenses\Index::class)->name('expenses.index');
+    Route::get('/expenses/{expense:uuid_expenses}/evidence', [ExpenseEvidenceController::class, 'show'])
+        ->name('expenses.evidence');
 
     // Pengajuan Dana (Fund Requests) — CRUD
     Route::prefix('fund-requests')->name('fund-requests.')->group(function () {
@@ -67,6 +72,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // ── Laporan  ───────────────────────────────────────
     Route::get('/reports', Reports\Index::class)->name('reports.index');
     Route::get('/reports/export', [ReportExportController::class, 'export'])->name('reports.export');
+
+    // ── Panduan Pengguna (User Guide) ─────────────────────────────
+    Route::get('/user-guide', UserGuide\Index::class)->name('user-guide.index');
+    Route::get('/user-guide/pdf/{role?}', [UserGuidePdfController::class, 'download'])->name('user-guide.pdf');
 
     // ── Profile ───────────────────────────────────────────────────
     Route::get('/profile', EditProfile::class)->name('profile.edit');

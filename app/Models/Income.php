@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\IncomeCategory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -61,12 +62,7 @@ class Income extends Model
      */
     public static function categoryBadge(string $category): array
     {
-        return match ($category) {
-            'salary'       => ['bg' => '#d1e7dd', 'color' => '#0a5c36', 'icon' => 'bi-briefcase', 'label' => 'Gaji'],
-            'bonus'        => ['bg' => '#fff3cd', 'color' => '#856404', 'icon' => 'bi-star', 'label' => 'Bonus'],
-            'fund_request' => ['bg' => '#cff4fc', 'color' => '#055160', 'icon' => 'bi-cash-coin', 'label' => 'Pengajuan Dana'],
-            default        => ['bg' => '#e2e3e5', 'color' => '#383d41', 'icon' => 'bi-tag', 'label' => 'Lainnya'],
-        };
+        return IncomeCategory::badgeFor($category);
     }
 
     /**

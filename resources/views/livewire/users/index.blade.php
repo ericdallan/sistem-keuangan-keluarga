@@ -14,9 +14,13 @@
     </div>
 
     {{-- ── Table Card ── --}}
-    <div style="background:#fff;border-radius:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.05);overflow:hidden">
-        <div class="table-responsive">
-            <table class="table align-middle mb-0">
+    <div class="p-3" style="background:#fff;border-radius:.75rem;box-shadow:0 2px 8px rgba(0,0,0,.05);overflow:hidden">
+        <div class="table-responsive" wire:key="dt-users-{{ md5(json_encode([$search, $users->currentPage(), $users->total()])) }}">
+            <table class="table align-middle mb-0 js-datatable"
+                data-dt-paging="false"
+                data-dt-searching="false"
+                data-dt-no-sort-last="true"
+                data-dt-empty="{{ $users->isEmpty() ? 'true' : 'false' }}">
                 <thead style="background:#f8f9fa">
                     <tr>
                         <th class="ps-4 py-3"

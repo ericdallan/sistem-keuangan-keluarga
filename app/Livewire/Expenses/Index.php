@@ -4,6 +4,7 @@ namespace App\Livewire\Expenses;
 
 use App\Models\Expense;
 use App\Services\ExpenseService;
+use DomainException;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
@@ -103,24 +104,16 @@ class Index extends Component
     // Preview Evidence
     public function previewEvidence(string $uuid): void
     {
-        // Menggunakan service untuk pencarian
         $expense = $this->service->findByUuid($uuid);
-
-        if (!$expense) {
-            $this->dispatch('toast', message: 'Data pengeluaran tidak ditemukan.', type: 'error');
-            return;
-        }
+        $this->authorize('view', $expense);
 
         if (!$expense->evidence_path) {
             $this->dispatch('toast', message: 'Bukti tidak ditemukan.', type: 'error');
             return;
         }
 
-        $this->previewEvidenceUrl = asset('storage/' . $expense->evidence_path);
-
-        // Logika penentuan tipe file
-        $ext = strtolower(pathinfo($expense->evidence_path, PATHINFO_EXTENSION));
-        $this->previewEvidenceType = in_array($ext, ['jpg', 'jpeg', 'png']) ? 'image' : 'pdf';
+        $this->previewEvidenceUrl  = $expense->evidence_url;
+        $this->previewEvidenceType = $expense->evidence_type;
 
         $this->dispatch('open-modal', modal: 'modal-preview-evidence');
     }
@@ -144,14 +137,22 @@ class Index extends Component
     {
         $this->authorize('approve', Expense::class);
         $expense = $this->service->findByUuid($this->actionId);
-        if ($this->actionType === 'approve') {
-            $this->service->approve($expense);
-            $message = 'Pengeluaran disetujui.';
-            $type = 'success';
-        } else {
-            $this->service->reject($expense);
-            $message = 'Pengeluaran ditolak.';
-            $type = 'error';
+
+        try {
+            if ($this->actionType === 'approve') {
+                $this->service->approve($expense);
+                $message = 'Pengeluaran disetujui.';
+                $type = 'success';
+            } else {
+                $this->service->reject($expense);
+                $message = 'Pengeluaran ditolak.';
+                $type = 'error';
+            }
+        } catch (DomainException $e) {
+            $this->dispatch('close-modal', modal: 'modal-action-expense');
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+            $this->actionId = null;
+            return;
         }
 
         $this->dispatch(

@@ -5,14 +5,50 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ config('app.name', 'SKK.Digital') }}</title>
+    @php
+        $appName = config('app.name', 'SKK.Digital');
+        $pageTitle = !empty($title) ? $title . ' — ' . $appName : $appName;
+    @endphp
+    <title>{{ $pageTitle }}</title>
+
+    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}">
+    <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
 
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:300,400,500,600,700,800&display=swap" rel="stylesheet" />
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/2.2.2/css/dataTables.bootstrap5.min.css">
     <link rel="stylesheet" href="{{ asset('css/sk-digital.css') }}">
     <link rel="stylesheet" href="{{ asset('css/sk-layout.css') }}">
+    <style>
+        .dt-container .dt-search input,
+        .dt-container .dt-length select {
+            border-radius: .6rem;
+            font-size: .8rem;
+            border-color: rgba(0, 0, 0, .12);
+        }
+        .dt-container .dt-info,
+        .dt-container .dt-length label,
+        .dt-container .dt-search label {
+            font-size: .78rem;
+            color: #6c757d;
+        }
+        .dt-container .pagination .page-link {
+            font-size: .78rem;
+            border-radius: .45rem;
+            margin: 0 2px;
+        }
+        .dt-container .pagination .page-item.active .page-link {
+            background-color: var(--sk-primary, #198754);
+            border-color: var(--sk-primary, #198754);
+        }
+        table.dataTable > thead > tr > th {
+            border-bottom: 1px solid rgba(0, 0, 0, .06) !important;
+        }
+    </style>
+    @stack('styles')
 </head>
 
 <body x-data="skLayout()" @keydown.escape.window="closeMobile()">
@@ -52,11 +88,14 @@
            flex-direction:column;
            gap:.5rem">
     </div>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.datatables.net/2.2.2/js/dataTables.min.js"></script>
+    <script src="https://cdn.datatables.net/2.2.2/js/dataTables.bootstrap5.min.js"></script>
     @stack('scripts')
 
-    {{-- Global Chart Registry untuk Livewire --}}
+    {{-- Global Chart & DataTables Registry untuk Livewire --}}
     <script>
         window.SKK = window.SKK || {};
         window.SKK.charts = window.SKK.charts || {};
@@ -76,6 +115,67 @@
             }
             window.SKK.charts[name] = chartInstance;
         };
+
+        window.SKK.initDataTables = function() {
+            if (typeof DataTable === 'undefined') return;
+
+            document.querySelectorAll('table.js-datatable').forEach((table) => {
+                if (table.dataset.dtEmpty === 'true') return;
+                if (DataTable.isDataTable(table)) return;
+
+                const paging = table.dataset.dtPaging === 'true';
+                const searching = table.dataset.dtSearching !== 'false';
+                const noSortLast = table.dataset.dtNoSortLast === 'true';
+
+                const columnDefs = [];
+                if (noSortLast) {
+                    columnDefs.push({ orderable: false, targets: -1 });
+                }
+
+                new DataTable(table, {
+                    paging: paging,
+                    searching: searching,
+                    info: paging,
+                    lengthChange: paging,
+                    pageLength: 10,
+                    order: [],
+                    columnDefs: columnDefs,
+                    language: {
+                        search: 'Cari:',
+                        searchPlaceholder: 'Ketik kata kunci...',
+                        lengthMenu: 'Tampilkan _MENU_ data',
+                        info: 'Menampilkan _START_–_END_ dari _TOTAL_ data',
+                        infoEmpty: 'Tidak ada data',
+                        infoFiltered: '(difilter dari _MAX_ total data)',
+                        zeroRecords: 'Tidak ada data yang cocok',
+                        paginate: {
+                            first: 'Awal',
+                            last: 'Akhir',
+                            next: 'Berikutnya',
+                            previous: 'Sebelumnya',
+                        },
+                    },
+                });
+            });
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            window.SKK.initDataTables();
+        });
+
+        document.addEventListener('livewire:navigated', () => {
+            setTimeout(() => window.SKK.initDataTables(), 30);
+        });
+
+        document.addEventListener('livewire:init', () => {
+            Livewire.hook('commit', ({ succeed }) => {
+                succeed(() => {
+                    queueMicrotask(() => {
+                        setTimeout(() => window.SKK.initDataTables(), 30);
+                    });
+                });
+            });
+        });
 
         // Auto-cleanup saat Livewire navigasi
         document.addEventListener('livewire:navigating', function() {
@@ -205,6 +305,12 @@
                 type
             }) => {
                 skToast(message, type ?? 'success');
+            });
+
+            Livewire.on('update-page-title', (payload) => {
+                const data = Array.isArray(payload) ? payload[0] : payload;
+                const appName = @json(config('app.name', 'SKK.Digital'));
+                document.title = data?.title ? `${data.title} — ${appName}` : appName;
             });
         });
     </script>

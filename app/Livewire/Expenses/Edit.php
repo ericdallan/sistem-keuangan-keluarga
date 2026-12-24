@@ -62,10 +62,8 @@ class Edit extends Component
             return;
         }
 
-        $this->previewEvidenceUrl = asset('storage/' . $this->expense->evidence_path);
-
-        $ext = strtolower(pathinfo($this->expense->evidence_path, PATHINFO_EXTENSION));
-        $this->previewEvidenceType = in_array($ext, ['jpg', 'jpeg', 'png']) ? 'image' : 'pdf';
+        $this->previewEvidenceUrl  = $this->expense->evidence_url;
+        $this->previewEvidenceType = $this->expense->evidence_type;
 
         $this->dispatch('open-modal', modal: 'modal-preview-evidence');
     }

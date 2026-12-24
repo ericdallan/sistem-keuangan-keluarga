@@ -2,17 +2,24 @@
 
 namespace App\Livewire\Reports;
 
+use App\Enums\UserRole;
+use App\Models\Expense;
+use App\Models\FundRequest;
+use App\Models\Income;
+use App\Services\ReportExportService;
 use App\Services\ReportService;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithPagination;
 
 #[Layout('livewire.layout.app')]
 #[Title('Laporan Keuangan')]
 class Index extends Component
 {
-    use WithPagination;
+    // ── Active Tab Panel ────────────────────────────────────────
+    public string $activeTab = 'summary';
 
     // ── State (Filter) ──────────────────────────────────────────
     public ?string $startMonth = null;
@@ -30,82 +37,128 @@ class Index extends Component
     public array $selectedCategories = ['income', 'expense', 'fund'];
     public ?int $exportSelectedUser = null;
 
-    // ── Pagination Settings ─────────────────────────────────────
-    public int $incomePerPage = 10;
-    public int $expensePerPage = 10;
-    public int $fundPerPage = 10;
-
     protected $queryString = [
-        'startMonth' => ['except' => null],
-        'endMonth' => ['except' => null],
+        'activeTab'    => ['except' => 'summary'],
+        'startMonth'   => ['except' => null],
+        'endMonth'     => ['except' => null],
         'selectedUser' => ['except' => null],
     ];
 
-    public function mount()
+    public function mount(): void
     {
         $now = now()->format('Y-m');
-        $this->startMonth = $now;
-        $this->endMonth = $now;
-        $this->exportStartMonth = $now;
-        $this->exportEndMonth = $now;
+        $this->startMonth       = $this->startMonth ?? $now;
+        $this->endMonth         = $this->endMonth ?? $now;
+        $this->exportStartMonth = $this->startMonth;
+        $this->exportEndMonth   = $this->endMonth;
+
+        $isAdmin = Auth::user()->role === UserRole::Admin->value;
+        if (! $isAdmin) {
+            $this->selectedCategories = ['expense', 'fund'];
+            if ($this->activeTab === 'income') {
+                $this->activeTab = 'summary';
+            }
+        }
+    }
+
+    public function setTab(string $tab): void
+    {
+        $isAdmin = Auth::user()->role === UserRole::Admin->value;
+        $allowed = $isAdmin
+            ? ['summary', 'income', 'expense', 'fund']
+            : ['summary', 'expense', 'fund'];
+
+        if (in_array($tab, $allowed, true)) {
+            $this->activeTab = $tab;
+            $this->dispatch('update-page-title', title: $this->getTabTitle($tab));
+        }
+    }
+
+    private function getTabTitle(string $tab): string
+    {
+        return match ($tab) {
+            'income'  => 'Laporan Pemasukan',
+            'expense' => 'Laporan Pengeluaran',
+            'fund'    => 'Laporan Pengajuan Dana',
+            default   => 'Laporan Keuangan',
+        };
     }
 
     // ── Export Modal Methods ─────────────────────────────────────
-    public function openExportModal()
+    public function openExportModal(?string $singleCategory = null, string $defaultFormat = 'pdf'): void
     {
-        $this->exportStartMonth = $this->startMonth;
-        $this->exportEndMonth = $this->endMonth;
+        $isAdmin = Auth::user()->role === UserRole::Admin->value;
+
+        $this->exportFormat       = in_array($defaultFormat, ['pdf', 'excel'], true) ? $defaultFormat : 'pdf';
+        $this->exportStartMonth   = $this->startMonth;
+        $this->exportEndMonth     = $this->endMonth;
         $this->exportSelectedUser = $this->selectedUser;
-        $this->selectedCategories = ['income', 'expense', 'fund'];
+
+        if ($singleCategory && in_array($singleCategory, ['income', 'expense', 'fund'], true)) {
+            $this->selectedCategories = ($singleCategory === 'income' && ! $isAdmin)
+                ? ['expense', 'fund']
+                : [$singleCategory];
+        } else {
+            $this->selectedCategories = $isAdmin
+                ? ['income', 'expense', 'fund']
+                : ['expense', 'fund'];
+        }
+
         $this->showExportModal = true;
     }
 
-    public function closeExportModal()
+    public function closeExportModal(): void
     {
-        $this->showExportModal = false;
+        $this->showExportModal  = false;
         $this->showPreviewModal = false;
-        $this->exportFormat = 'pdf';
+        $this->exportFormat     = 'pdf';
     }
 
     public function getExportLabel(): string
     {
-        $start = \Carbon\Carbon::parse($this->exportStartMonth . '-01');
-        $end = \Carbon\Carbon::parse($this->exportEndMonth . '-01');
+        $start = Carbon::parse($this->exportStartMonth . '-01');
+        $end   = Carbon::parse($this->exportEndMonth . '-01');
 
         if ($this->exportStartMonth === $this->exportEndMonth) {
             return $start->translatedFormat('F Y');
         }
+
         return $start->translatedFormat('M Y') . ' - ' . $end->translatedFormat('M Y');
     }
 
-    public function previewPdf()
+    public function previewPdf(): void
     {
         $this->validate([
-            'exportStartMonth' => 'required|date_format:Y-m',
-            'exportEndMonth' => 'required|date_format:Y-m|after_or_equal:exportStartMonth',
+            'exportStartMonth'   => 'required|date_format:Y-m',
+            'exportEndMonth'     => 'required|date_format:Y-m|after_or_equal:exportStartMonth',
             'selectedCategories' => 'required|array|min:1',
         ]);
 
         $this->showPreviewModal = true;
     }
 
-    public function downloadExport()
+    public function downloadExport(): void
     {
         $this->validate([
-            'exportStartMonth' => 'required|date_format:Y-m',
-            'exportEndMonth' => 'required|date_format:Y-m|after_or_equal:exportStartMonth',
+            'exportStartMonth'   => 'required|date_format:Y-m',
+            'exportEndMonth'     => 'required|date_format:Y-m|after_or_equal:exportStartMonth',
             'selectedCategories' => 'required|array|min:1',
         ]);
 
-        $isAdmin = auth()->user()->role === 'admin';
-        $userId = $isAdmin ? $this->exportSelectedUser : auth()->id();
+        $isAdmin = Auth::user()->role === UserRole::Admin->value;
+        $userId  = $isAdmin ? $this->exportSelectedUser : Auth::id();
+
+        $categories = $this->selectedCategories;
+        if (! $isAdmin) {
+            $categories = array_values(array_diff($categories, ['income']));
+        }
 
         $this->dispatch('triggerDownload', [
-            'format' => $this->exportFormat,
-            'start' => $this->exportStartMonth,
-            'end' => $this->exportEndMonth,
-            'user' => $userId,
-            'categories' => $this->selectedCategories,
+            'format'     => $this->exportFormat,
+            'start'      => $this->exportStartMonth,
+            'end'        => $this->exportEndMonth,
+            'user'       => $userId,
+            'categories' => $categories,
         ]);
 
         $this->closeExportModal();
@@ -113,68 +166,64 @@ class Index extends Component
 
     public function render(ReportService $service)
     {
-        $isAdmin = auth()->user()->role === 'admin';
+        $user    = Auth::user();
+        $isAdmin = $user->role === UserRole::Admin->value;
 
         $report = $service->getReport(
             $this->startMonth,
             $this->endMonth,
-            $isAdmin ? $this->selectedUser : null
+            $isAdmin ? $this->selectedUser : null,
+            $user,
         );
 
         $users = $isAdmin ? $service->getUsersForFilter() : [];
 
-        $start = \Carbon\Carbon::parse($this->startMonth . '-01')->startOfMonth();
-        $end = \Carbon\Carbon::parse($this->endMonth . '-01')->endOfMonth();
-        $filterUserId = $isAdmin ? $this->selectedUser : auth()->id();
+        $start        = Carbon::parse($this->startMonth . '-01')->startOfMonth();
+        $end          = Carbon::parse($this->endMonth . '-01')->endOfMonth();
+        $filterUserId = $isAdmin ? $this->selectedUser : $user->id;
 
-        // ── Pemasukan ──────────────────────────────────────────
-        $incomeQuery = \App\Models\Income::whereBetween('date', [$start, $end])
+        // Koleksi untuk DataTable per tab
+        $incomes = $isAdmin
+            ? Income::whereBetween('date', [$start->toDateString(), $end->toDateString()])
+                ->when($filterUserId, fn ($q) => $q->where('user_id', $filterUserId))
+                ->with('user')
+                ->orderByDesc('date')
+                ->get()
+            : collect();
+
+        $expenses = Expense::whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->when($filterUserId, fn ($q) => $q->where('user_id', $filterUserId))
             ->with('user')
-            ->orderByDesc('date');
-        if ($filterUserId) {
-            $incomeQuery->where('user_id', $filterUserId);
-        }
-        $incomes = $incomeQuery->paginate($this->incomePerPage, ['*'], 'incomePage');
+            ->orderByDesc('date')
+            ->get();
 
-        // ── Pengeluaran ───────────────────────────────────────────
-        $expenseQuery = \App\Models\Expense::whereBetween('date', [$start, $end])
+        $fundRequests = FundRequest::whereBetween('created_at', [$start, $end])
+            ->when($filterUserId, fn ($q) => $q->where('user_id', $filterUserId))
             ->with('user')
-            ->orderByDesc('date');
-        if ($filterUserId) {
-            $expenseQuery->where('user_id', $filterUserId);
-        }
-        $expenses = $expenseQuery->paginate($this->expensePerPage, ['*'], 'expensePage');
+            ->orderByDesc('created_at')
+            ->get();
 
-        // ── Permintaan Dana ──────────────────────────────────────
-        $fundQuery = \App\Models\FundRequest::whereBetween('created_at', [$start, $end])
-            ->with('user')
-            ->orderByDesc('created_at');
-        if ($filterUserId) {
-            $fundQuery->where('user_id', $filterUserId);
-        }
-        $fundRequests = $fundQuery->paginate($this->fundPerPage, ['*'], 'fundPage');
-
-        // ── Data untuk Preview ─────────────────────────────────
+        // Data Preview PDF
         $previewData = null;
         if ($this->showPreviewModal) {
-            $previewService = new \App\Services\ReportExportService();
-            $previewUserId = $isAdmin ? $this->exportSelectedUser : auth()->id();
-            $previewData = $previewService->getPreviewData(
+            $previewService = app(ReportExportService::class);
+            $previewUserId  = $isAdmin ? $this->exportSelectedUser : $user->id;
+            $previewData    = $previewService->getPreviewData(
                 $this->exportStartMonth,
                 $this->exportEndMonth,
                 $previewUserId,
-                $this->selectedCategories
+                $this->selectedCategories,
             );
         }
 
         return view('livewire.reports.index', [
-            'report' => $report,
-            'users' => $users,
-            'isAdmin' => $isAdmin,
-            'incomes' => $incomes,
-            'expenses' => $expenses,
+            'report'       => $report,
+            'users'        => $users,
+            'isAdmin'      => $isAdmin,
+            'incomes'      => $incomes,
+            'expenses'     => $expenses,
             'fundRequests' => $fundRequests,
-            'previewData' => $previewData,
-        ])->layout('livewire.layout.app');
+            'previewData'  => $previewData,
+        ])->layout('livewire.layout.app', ['title' => $this->getTabTitle($this->activeTab)]);
     }
 }

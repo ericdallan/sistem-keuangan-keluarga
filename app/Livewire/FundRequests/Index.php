@@ -4,6 +4,7 @@ namespace App\Livewire\FundRequests;
 
 use App\Models\FundRequest;
 use App\Services\FundRequestService;
+use DomainException;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
@@ -119,14 +120,21 @@ class Index extends Component
         $this->authorize('approve', FundRequest::class);
         $fund = $this->service->findOrFail($this->actionId);
 
-        if ($this->actionType === 'approve') {
-            $this->service->approve($fund);
-            $message = 'Pengajuan disetujui.';
-            $type    = 'success';
-        } else {
-            $this->service->reject($fund);
-            $message = 'Pengajuan ditolak.';
-            $type    = 'error';
+        try {
+            if ($this->actionType === 'approve') {
+                $this->service->approve($fund);
+                $message = 'Pengajuan disetujui.';
+                $type    = 'success';
+            } else {
+                $this->service->reject($fund);
+                $message = 'Pengajuan ditolak.';
+                $type    = 'error';
+            }
+        } catch (DomainException $e) {
+            $this->dispatch('close-modal', modal: 'modal-action-fund');
+            $this->dispatch('toast', message: $e->getMessage(), type: 'error');
+            $this->actionId = null;
+            return;
         }
 
         $this->dispatch('close-modal', modal: 'modal-action-fund');

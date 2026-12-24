@@ -56,8 +56,11 @@
     </div>
 
     {{-- ── Table ── --}}
-    <div class="table-responsive">
-        <table class="table align-middle mb-0">
+    <div class="table-responsive" wire:key="dt-activities-{{ md5(json_encode([$search, $type, $perPage, $activities->currentPage(), $activities->total()])) }}">
+        <table class="table align-middle mb-0 js-datatable"
+            data-dt-paging="false"
+            data-dt-searching="false"
+            data-dt-empty="{{ $activities->isEmpty() ? 'true' : 'false' }}">
             <thead>
                 <tr style="background:#f8f9fa">
                     <th class="ps-3 py-3 border-0"

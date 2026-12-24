@@ -59,9 +59,14 @@
     </div>
 
     {{-- ── Table ── --}}
-    <div class="sk-card p-0 overflow-hidden">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size:.875rem">
+    <div class="sk-card p-3 overflow-hidden">
+        <div class="table-responsive" wire:key="dt-funds-{{ md5(json_encode([$search, $status, $month, $fundRequests->currentPage(), $fundRequests->total()])) }}">
+            <table class="table table-hover align-middle mb-0 js-datatable"
+                data-dt-paging="false"
+                data-dt-searching="false"
+                data-dt-no-sort-last="true"
+                data-dt-empty="{{ $fundRequests->isEmpty() ? 'true' : 'false' }}"
+                style="font-size:.875rem">
                 <thead style="background:#f8f9fa;border-bottom:2px solid rgba(0,0,0,.06)">
                     <tr>
                         <th class="px-4 py-3 fw-700 text-muted" style="width:50px">#</th>
@@ -100,15 +105,15 @@
                                 </span>
                             </td>
 
-                            <td class="fw-700" style="color:var(--sk-primary)">
+                            <td class="fw-700" data-order="{{ $fund->amount }}" style="color:var(--sk-primary)">
                                 Rp {{ number_format($fund->amount, 0, ',', '.') }}
                             </td>
 
-                            <td class="text-muted">
+                            <td class="text-muted" data-order="{{ $fund->month }}">
                                 {{ \Carbon\Carbon::createFromFormat('Y-m', $fund->month)->translatedFormat('F Y') }}
                             </td>
 
-                            <td class="text-muted">
+                            <td class="text-muted" data-order="{{ $fund->created_at->format('Y-m-d') }}">
                                 {{ $fund->created_at->format('d M Y') }}
                             </td>
 

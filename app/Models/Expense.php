@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TransactionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -76,26 +77,7 @@ class Expense extends Model
      */
     public static function statusBadge(string $status): array
     {
-        return match ($status) {
-            'approved' => [
-                'bg'    => '#d1e7dd',
-                'color' => '#0a5c36',
-                'icon'  => 'bi-check-circle-fill',
-                'label' => 'Disetujui',
-            ],
-            'rejected' => [
-                'bg'    => '#f8d7da',
-                'color' => '#842029',
-                'icon'  => 'bi-x-circle-fill',
-                'label' => 'Ditolak',
-            ],
-            default => [
-                'bg'    => '#fff3cd',
-                'color' => '#664d03',
-                'icon'  => 'bi-clock-fill',
-                'label' => 'Pending',
-            ],
-        };
+        return TransactionStatus::badgeFor($status);
     }
      
     // ── Accessors (Penyederhana Logic di Blade) ────────────────────
@@ -146,7 +128,7 @@ class Expense extends Model
     public function getEvidenceUrlAttribute(): ?string
     {
         return $this->evidence_path
-            ? asset('storage/' . $this->evidence_path)
+            ? route('expenses.evidence', $this)
             : null;
     }
 

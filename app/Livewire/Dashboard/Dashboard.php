@@ -3,6 +3,7 @@
 namespace App\Livewire\Dashboard;
 
 use App\Services\DashboardService;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -38,12 +39,13 @@ class Dashboard extends Component
      */
     public function render(DashboardService $service)
     {
-        $summary = $service->getSummary();
-        $chartData = $service->getMonthlyChart();
+        $user      = Auth::user();
+        $summary   = $service->getSummary($user);
+        $chartData = $service->getMonthlyChart($user);
 
         return view('livewire.dashboard.index', [
             'summary'   => $summary,
             'chartData' => $chartData,
-        ])->layout('livewire.layout.app');
+        ])->layout('livewire.layout.app', ['title' => 'Dashboard']);
     }
 }

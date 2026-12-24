@@ -73,9 +73,14 @@
     </div>
 
     {{-- ── Table ── --}}
-    <div class="sk-card p-0 overflow-hidden">
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size:.875rem">
+    <div class="sk-card p-3 overflow-hidden">
+        <div class="table-responsive" wire:key="dt-expenses-{{ md5(json_encode([$search, $status, $month, $year, $expenses->currentPage(), $expenses->total()])) }}">
+            <table class="table table-hover align-middle mb-0 js-datatable"
+                data-dt-paging="false"
+                data-dt-searching="false"
+                data-dt-no-sort-last="true"
+                data-dt-empty="{{ $expenses->isEmpty() ? 'true' : 'false' }}"
+                style="font-size:.875rem">
                 <thead style="background:#f8f9fa;border-bottom:2px solid rgba(0,0,0,.06)">
                     <tr>
                         <th class="px-4 py-3 fw-700 text-muted" style="width:50px">#</th>
@@ -110,10 +115,10 @@
                                     {{ $expense->description }}
                                 </span>
                             </td>
-                            <td class="fw-700" style="color:var(--sk-primary)">
+                            <td class="fw-700" data-order="{{ $expense->amount }}" style="color:var(--sk-primary)">
                                 Rp {{ number_format($expense->amount, 0, ',', '.') }}
                             </td>
-                            <td class="text-muted">{{ $expense->date->format('d M Y') }}</td>
+                            <td class="text-muted" data-order="{{ $expense->date->format('Y-m-d') }}">{{ $expense->date->format('d M Y') }}</td>
                             <td>
                                 @if ($expense->evidence_path)
                                     <button wire:click="previewEvidence('{{ $expense->uuid_expenses }}')"
